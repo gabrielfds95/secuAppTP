@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sécurité Web — 3FA + SIEM </title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   THEME: BOLD SIGNAL — Archivo Black + Syne + JetBrains Mono
+   Fond sombre #0d0d0d, accent orange #FF5722
+   ============================================================ */
+:root {
+  --bg:            #0d0d0d;
+  --bg-card:       #161616;
+  --text:          #f0f0f0;
+  --text-muted:    #7a7a7a;
+  --accent:        #FF5722;
+  --accent-dim:    rgba(255,87,34,0.10);
+  --accent-border: rgba(255,87,34,0.35);
+  --code-bg:       #0a0a0a;
+  --font-display:  'Archivo Black', sans-serif;
+  --font-body:     'Syne', sans-serif;
+  --font-mono:     'JetBrains Mono', monospace;
+  --ease-out:      cubic-bezier(0.16,1,0.3,1);
+  /* viewport-base vars — clamp() partout */
+  --title-size:    clamp(1.5rem, 5vw, 4rem);
+  --h2-size:       clamp(1.2rem, 3.5vw, 2.4rem);
+  --body-size:     clamp(0.72rem, 1.4vw, 1.05rem);
+  --small-size:    clamp(0.6rem, 1vw, 0.8rem);
+  --slide-padding: clamp(1rem, 4vw, 4rem);
+  --content-gap:   clamp(0.4rem, 1.5vw, 1.2rem);
+}
+
+/* ===== viewport-base.css (intégralité) ===== */
+html, body { height: 100%; overflow-x: hidden; }
+html { scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+.slide {
+  width: 100vw; height: 100vh; height: 100dvh;
+  overflow: hidden; scroll-snap-align: start;
+  display: flex; flex-direction: column; position: relative;
+}
+.slide-content {
+  flex: 1; display: flex; flex-direction: column;
+  justify-content: center; max-height: 100%; overflow: hidden;
+  padding: var(--slide-padding);
+}
+.card, .container, .content-box { max-width: min(90vw,1000px); max-height: min(80vh,700px); }
+img, .image-container { max-width: 100%; max-height: min(50vh,400px); object-fit: contain; }
+@media (max-height: 700px) {
+  :root { --slide-padding: clamp(0.75rem,3vw,2rem); --title-size: clamp(1.25rem,4.5vw,2.5rem); --h2-size: clamp(1rem,3vw,1.75rem); }
+}
+@media (max-height: 600px) {
+  :root { --slide-padding: clamp(0.5rem,2.5vw,1.5rem); --title-size: clamp(1.1rem,4vw,2rem); --body-size: clamp(0.7rem,1.2vw,0.95rem); }
+  .nav-dots, .keyboard-hint { display: none; }
+}
+@media (max-height: 500px) {
+  :root { --slide-padding: clamp(0.4rem,2vw,1rem); --title-size: clamp(1rem,3.5vw,1.5rem); --h2-size: clamp(0.9rem,2.5vw,1.25rem); --body-size: clamp(0.65rem,1vw,0.85rem); }
+}
+@media (max-width: 600px) {
+  :root { --title-size: clamp(1.25rem,7vw,2.5rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+  html { scroll-behavior: auto; }
+}
+
+/* ===== BASE ===== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-body); }
+
+/* ===== BACKGROUND: grille de points + lignes légères ===== */
+.slide::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    radial-gradient(rgba(255,87,34,0.07) 1px, transparent 1px),
+    linear-gradient(rgba(255,87,34,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,87,34,0.025) 1px, transparent 1px);
+  background-size: 24px 24px, 72px 72px, 72px 72px;
+}
+
+/* ===== PROGRESS BAR ===== */
+.progress-bar {
+  position: fixed; top: 0; left: 0; height: 3px; width: 0%;
+  background: var(--accent); z-index: 1000;
+  transition: width 0.3s ease; box-shadow: 0 0 10px var(--accent);
+}
+
+/* ===== NAVIGATION DOTS ===== */
+.nav-dots {
+  position: fixed; right: clamp(10px,2vw,20px); top: 50%;
+  transform: translateY(-50%); z-index: 100;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.nav-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: rgba(255,255,255,0.2); cursor: pointer; border: none;
+  transition: all 0.3s ease;
+}
+.nav-dot.active { background: var(--accent); transform: scale(1.5); box-shadow: 0 0 8px var(--accent); }
+
+/* ===== KEYBOARD HINT ===== */
+.keyboard-hint {
+  position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+  font-family: var(--font-mono); font-size: clamp(0.5rem,0.85vw,0.65rem);
+  color: rgba(255,255,255,0.18); z-index: 100; pointer-events: none; white-space: nowrap;
+}
+
+/* ===== ANIMATIONS ===== */
+.reveal {
+  opacity: 0; transform: translateY(20px);
+  transition: opacity 0.55s var(--ease-out), transform 0.55s var(--ease-out);
+}
+.slide.visible .reveal { opacity: 1; transform: translateY(0); }
+.reveal:nth-child(1) { transition-delay: 0.05s; }
+.reveal:nth-child(2) { transition-delay: 0.15s; }
+.reveal:nth-child(3) { transition-delay: 0.25s; }
+.reveal:nth-child(4) { transition-delay: 0.35s; }
+.reveal:nth-child(5) { transition-delay: 0.45s; }
+.reveal:nth-child(6) { transition-delay: 0.55s; }
+
+/* ===== TYPOGRAPHIE ===== */
+.slide-label {
+  font-family: var(--font-mono); font-size: var(--small-size);
+  color: var(--accent); text-transform: uppercase; letter-spacing: 0.18em;
+  margin-bottom: clamp(0.2rem,0.6vw,0.4rem);
+}
+h1 { font-family: var(--font-display); font-size: var(--title-size); line-height: 1.02; }
+h2 { font-family: var(--font-display); font-size: var(--h2-size); line-height: 1.08; }
+.accent-line {
+  display: block; width: clamp(32px,5vw,64px); height: 3px;
+  background: var(--accent); margin: clamp(0.3rem,0.8vw,0.6rem) 0;
+  box-shadow: 0 0 8px var(--accent);
+}
+
+/* ===== CARD ===== */
+.card {
+  background: var(--bg-card); border-left: 3px solid var(--accent);
+  padding: clamp(0.5rem,1.3vw,1rem) clamp(0.7rem,1.8vw,1.4rem);
+  border-radius: 0 6px 6px 0;
+}
+
+/* ===== CODE BLOCK ===== */
+.code-block {
+  background: var(--code-bg); border: 1px solid rgba(255,87,34,0.18);
+  border-radius: 6px; padding: clamp(0.5rem,1.3vw,1rem) clamp(0.7rem,1.8vw,1.2rem);
+  font-family: var(--font-mono); font-size: clamp(0.58rem,1.05vw,0.82rem);
+  line-height: 1.65; color: #ddd; max-height: min(30vh,200px); overflow: hidden;
+}
+.code-block .k { color: #FF7043; }
+.code-block .v { color: #AED581; }
+.code-block .s { color: #80CBC4; }
+.code-block .c { color: #444; font-style: italic; }
+
+/* ===== STEPS ===== */
+.steps { display: flex; flex-direction: column; gap: clamp(0.3rem,0.8vw,0.6rem); }
+.step-item { display: flex; align-items: flex-start; gap: clamp(0.5rem,1.2vw,0.9rem); }
+.step-num {
+  font-family: var(--font-mono); font-size: var(--small-size);
+  color: var(--accent); background: var(--accent-dim);
+  border: 1px solid var(--accent-border); padding: 2px 6px; border-radius: 3px;
+  white-space: nowrap; flex-shrink: 0;
+}
+.step-text { font-size: var(--body-size); color: var(--text); line-height: 1.45; }
+.step-text strong { color: var(--accent); font-weight: 700; }
+
+/* ===== FLOW ROW ===== */
+.flow-row { display: flex; align-items: stretch; gap: clamp(0.4rem,1.2vw,1rem); }
+.flow-item {
+  flex: 1; background: var(--accent-dim); border: 1px solid var(--accent-border);
+  border-radius: 6px; padding: clamp(0.5rem,1.3vw,1rem) clamp(0.4rem,1vw,0.8rem);
+  text-align: center; display: flex; flex-direction: column; gap: 4px;
+}
+.flow-num   { font-family: var(--font-mono); font-size: var(--small-size); color: var(--accent); }
+.flow-title { font-family: var(--font-display); font-size: clamp(0.65rem,1.4vw,0.95rem); color: var(--text); }
+.flow-sub   { font-size: var(--small-size); color: var(--text-muted); }
+.flow-arrow { color: var(--accent); font-size: clamp(1rem,2vw,1.6rem); align-self: center; flex-shrink: 0; }
+
+/* ===== TITLE SLIDE ===== */
+.title-slide .slide-content {
+  display: grid; grid-template-columns: 1fr 1fr;
+  align-items: center; gap: clamp(1rem,3vw,3rem);
+}
+.title-right { display: flex; flex-direction: column; gap: clamp(0.35rem,0.9vw,0.7rem); }
+.title-badge {
+  display: flex; align-items: center; gap: clamp(0.5rem,1.2vw,0.9rem);
+  background: var(--bg-card); border-left: 3px solid var(--accent);
+  padding: clamp(0.45rem,1.1vw,0.8rem) clamp(0.7rem,1.5vw,1.2rem);
+  border-radius: 0 6px 6px 0;
+}
+.badge-num  { font-family: var(--font-mono); color: var(--accent); font-size: var(--small-size); min-width: 20px; }
+.badge-text { font-size: var(--body-size); font-weight: 600; }
+.title-meta { font-family: var(--font-mono); font-size: var(--small-size); color: var(--text-muted); margin-top: clamp(0.4rem,1vw,0.75rem); }
+/* Watermark décoratif */
+.title-slide::after {
+  content: '3FA'; position: absolute; right: -1%; bottom: -8%;
+  font-family: var(--font-display); font-size: clamp(6rem,22vw,18rem);
+  color: rgba(255,87,34,0.04); pointer-events: none; z-index: 0;
+}
+
+/* ===== 3 COLONNES ===== */
+.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: clamp(0.4rem,1.2vw,1rem); }
+.col-card {
+  background: var(--bg-card); border-top: 2px solid var(--accent);
+  border-radius: 0 0 6px 6px; padding: clamp(0.5rem,1.3vw,1rem);
+}
+.col-card h3 {
+  font-family: var(--font-display); font-size: clamp(0.62rem,1.2vw,0.88rem);
+  color: var(--accent); text-transform: uppercase; letter-spacing: 0.09em;
+  margin-bottom: clamp(0.25rem,0.7vw,0.5rem);
+}
+.col-items { display: flex; flex-direction: column; gap: clamp(0.15rem,0.5vw,0.35rem); }
+.col-item {
+  font-family: var(--font-mono); font-size: clamp(0.58rem,1vw,0.75rem);
+  color: var(--text-muted); padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.col-item:last-child { border-bottom: none; }
+.col-item strong { color: var(--text); }
+
+/* ===== GRILLE 2x2 ===== */
+.card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(0.4rem,1.2vw,1rem); }
+
+/* ===== CONCLUSION ===== */
+.conclusion-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(0.4rem,1.2vw,1rem); }
+.conclusion-box {
+  background: var(--bg-card); border: 1px solid rgba(255,87,34,0.18);
+  border-radius: 6px; padding: clamp(0.6rem,1.4vw,1.1rem);
+}
+.conclusion-box h3 {
+  font-family: var(--font-mono); font-size: var(--small-size);
+  color: var(--accent); text-transform: uppercase; letter-spacing: 0.1em;
+  margin-bottom: clamp(0.25rem,0.7vw,0.5rem);
+}
+.conclusion-box li {
+  list-style: none; font-size: var(--body-size); color: var(--text-muted);
+  padding: 2px 0; line-height: 1.5;
+}
+.conclusion-box li::before { content: '→ '; color: var(--accent); }
+.stack-row { display: flex; flex-wrap: wrap; gap: clamp(0.3rem,0.8vw,0.5rem); margin-top: clamp(0.4rem,1vw,0.8rem); }
+.stack-tag {
+  font-family: var(--font-mono); font-size: var(--small-size);
+  background: var(--accent-dim); border: 1px solid var(--accent-border);
+  color: var(--accent); padding: 3px 8px; border-radius: 3px;
+}
+
+/* ===== ÉDITEUR INLINE ===== */
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle {
+  position: fixed; top: 14px; left: 14px;
+  background: var(--accent); color: #fff; border: none;
+  padding: 5px 11px; border-radius: 4px; cursor: pointer;
+  font-family: var(--font-mono); font-size: 11px;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 10001;
+}
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+[contenteditable]:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.edit-active [contenteditable] { background: rgba(255,87,34,0.06); cursor: text; }
+.edit-toast {
+  position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+  background: var(--accent); color: #fff; padding: 7px 14px; border-radius: 4px;
+  font-family: var(--font-mono); font-size: 11px; z-index: 10002;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s;
+}
+.edit-toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="progress-bar" id="progressBar"></div>
+<nav class="nav-dots" id="navDots" aria-label="Navigation des slides"></nav>
+<div class="edit-hotzone" id="editHotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Mode édition (E)">✏ ÉDITER</button>
+<div class="edit-toast" id="editToast"></div>
+<p class="keyboard-hint">← → Naviguer &nbsp;·&nbsp; E Éditer &nbsp;·&nbsp; Ctrl+S Sauvegarder</p>
+
+<!-- ===== SLIDE 01 — TITRE ===== -->
+<section class="slide title-slide" id="slide-1">
+  <div class="slide-content">
+    <div class="title-left" style="position:relative;z-index:1;">
+      <p class="slide-label reveal">Sécurité des Applications</p>
+      <h1 class="reveal">SÉCURITÉ<br>DES APPS<br>WEB</h1>
+      <span class="accent-line reveal"></span>
+      <p class="reveal" style="font-size:var(--body-size);color:var(--text-muted);line-height:1.5;">
+        Authentification 3 facteurs<br>+ Supervision SIEM
+      </p>
+      <p class="title-meta reveal">Gabriel · 2025</p>
+    </div>
+    <div class="title-right" style="position:relative;z-index:1;">
+      <div class="title-badge reveal"><span class="badge-num">01</span><span class="badge-text">Mot de passe — bcrypt</span></div>
+      <div class="title-badge reveal"><span class="badge-num">02</span><span class="badge-text">TOTP — Google Authenticator</span></div>
+      <div class="title-badge reveal"><span class="badge-num">03</span><span class="badge-text">WebAuthn — Empreinte FIDO2</span></div>
+      <div class="title-badge reveal"><span class="badge-num">04</span><span class="badge-text">SIEM — Wazuh + Winston</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 02 — ARCHITECTURE 3FA ===== -->
+<section class="slide" id="slide-2">
+  <div class="slide-content">
+    <p class="slide-label reveal">02 — Vue d'ensemble</p>
+    <h2 class="reveal">ARCHITECTURE 3FA</h2>
+    <span class="accent-line reveal"></span>
+    <div class="flow-row reveal" style="margin-top:var(--content-gap);">
+      <div class="flow-item">
+        <span class="flow-num">01</span>
+        <span class="flow-title">MOT DE PASSE</span>
+        <span class="flow-sub">Connaissance</span>
+      </div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-item">
+        <span class="flow-num">02</span>
+        <span class="flow-title">TOTP</span>
+        <span class="flow-sub">Possession</span>
+      </div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-item">
+        <span class="flow-num">03</span>
+        <span class="flow-title">WEBAUTHN</span>
+        <span class="flow-sub">Inhérence</span>
+      </div>
+    </div>
+    <div class="card reveal" style="margin-top:var(--content-gap);">
+      <p style="font-size:var(--body-size);color:var(--text-muted);line-height:1.5;">
+        Chaque facteur est <strong style="color:var(--text);">indépendant</strong> — compromettre l'un ne suffit pas.
+        L'inscription oblige la configuration des 3 facteurs avant le premier accès.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 03 — FACTEUR 1 : bcrypt ===== -->
+<section class="slide" id="slide-3">
+  <div class="slide-content">
+    <p class="slide-label reveal">03 — Facteur 1</p>
+    <h2 class="reveal">MOT DE PASSE — bcrypt</h2>
+    <span class="accent-line reveal"></span>
+    <div class="code-block reveal" style="margin-top:var(--content-gap);">
+<span class="c">// Hachage à l'inscription (cost factor = 12)</span>
+<span class="k">const</span> hash = <span class="k">await</span> bcrypt.<span class="v">hash</span>(password, <span class="s">12</span>);
+<span class="c">// → $2b$12$saltSalt... (60 chars, sel intégré)</span>
+
+<span class="c">// Vérification à la connexion</span>
+<span class="k">const</span> ok = <span class="k">await</span> bcrypt.<span class="v">compare</span>(input, hash);
+    </div>
+    <div class="steps reveal" style="margin-top:var(--content-gap);">
+      <div class="step-item">
+        <span class="step-num">COST 12</span>
+        <span class="step-text">~300 ms par tentative → brute force impraticable hors-ligne</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">SEL AUTO</span>
+        <span class="step-text">Généré et intégré au hash — chaque hash est unique</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">LOCKOUT</span>
+        <span class="step-text"><strong>3 échecs</strong> → compte bloqué <strong>15 minutes</strong> automatiquement</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 04 — FACTEUR 2 : TOTP ===== -->
+<section class="slide" id="slide-4">
+  <div class="slide-content">
+    <p class="slide-label reveal">04 — Facteur 2</p>
+    <h2 class="reveal">TOTP — Google Authenticator</h2>
+    <span class="accent-line reveal"></span>
+    <div class="steps reveal" style="margin-top:var(--content-gap);">
+      <div class="step-item">
+        <span class="step-num">01</span>
+        <span class="step-text">Inscription → secret TOTP généré + QR code affiché obligatoirement</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">02</span>
+        <span class="step-text">Scan avec Google Authenticator (ou Authy) avant tout accès</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">03</span>
+        <span class="step-text">Code 6 chiffres, valide <strong>30 secondes</strong>, basé sur HMAC-SHA1</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">04</span>
+        <span class="step-text">Vérification côté serveur via <code style="font-size:var(--small-size);color:var(--accent);">speakeasy.totp.verify()</code></span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">05</span>
+        <span class="step-text">Sans le téléphone → connexion impossible même avec le mot de passe</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 05 — FACTEUR 3 : WebAuthn ===== -->
+<section class="slide" id="slide-5">
+  <div class="slide-content">
+    <p class="slide-label reveal">05 — Facteur 3</p>
+    <h2 class="reveal">WEBAUTHN — FIDO2 Biométrie</h2>
+    <span class="accent-line reveal"></span>
+    <div class="steps reveal" style="margin-top:var(--content-gap);">
+      <div class="step-item">
+        <span class="step-num">01</span>
+        <span class="step-text">Serveur génère un <strong>challenge aléatoire</strong> unique (nonce)</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">02</span>
+        <span class="step-text">Navigateur demande Touch ID / Face ID à l'utilisateur</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">03</span>
+        <span class="step-text"><strong>Clé privée</strong> (stockée sur l'appareil) signe le challenge</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">04</span>
+        <span class="step-text">Serveur vérifie la signature avec la <strong>clé publique</strong> enregistrée</span>
+      </div>
+    </div>
+    <div class="card reveal" style="margin-top:var(--content-gap);">
+      <p style="font-size:var(--body-size);color:var(--text-muted);">
+        Aucune donnée biométrique ne circule — standard <strong style="color:var(--text);">FIDO2 / W3C WebAuthn</strong>
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 06 — LOGS STRUCTURÉS ===== -->
+<section class="slide" id="slide-6">
+  <div class="slide-content">
+    <p class="slide-label reveal">06 — Traçabilité</p>
+    <h2 class="reveal">LOGS STRUCTURÉS — Winston</h2>
+    <span class="accent-line reveal"></span>
+    <div class="code-block reveal" style="margin-top:var(--content-gap);">
+<span class="c">// Exemple : compte bloqué après 3 échecs</span>
+{
+  <span class="k">"event"</span>:    <span class="s">"ACCOUNT_LOCKED"</span>,
+  <span class="k">"email"</span>:    <span class="s">"user@example.com"</span>,
+  <span class="k">"ip"</span>:       <span class="s">"192.168.1.42"</span>,
+  <span class="k">"attempts"</span>: <span class="v">3</span>,
+  <span class="k">"service"</span>:  <span class="s">"portfolio-auth"</span>
+}
+    </div>
+    <div class="steps reveal" style="margin-top:var(--content-gap);">
+      <div class="step-item">
+        <span class="step-num">JSON</span>
+        <span class="step-text">Une ligne = un événement complet → directement lisible par Wazuh</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">EVENTS</span>
+        <span class="step-text">LOGIN_SUCCESS · LOGIN_FAILURE · ACCOUNT_LOCKED · MFA_FAILED · WEBAUTHN_FAILED</span>
+      </div>
+      <div class="step-item">
+        <span class="step-num">FICHIERS</span>
+        <span class="step-text"><code style="font-size:var(--small-size);color:var(--accent);">logs/security.log</code> (sécurité) &nbsp;+&nbsp; <code style="font-size:var(--small-size);color:var(--accent);">logs/app.log</code> (tout)</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 07 — SIEM WAZUH ===== -->
+<section class="slide" id="slide-7">
+  <div class="slide-content">
+    <p class="slide-label reveal">07 — SIEM</p>
+    <h2 class="reveal">WAZUH — Détection en Temps Réel</h2>
+    <span class="accent-line reveal"></span>
+    <div class="three-col reveal" style="margin-top:var(--content-gap);">
+      <div class="col-card">
+        <h3>Collecte</h3>
+        <div class="col-items">
+          <div class="col-item">Agent sur le serveur</div>
+          <div class="col-item">Lit <strong>security.log</strong></div>
+          <div class="col-item">Format JSON natif</div>
+          <div class="col-item">FIM : .env, auth.db</div>
+        </div>
+      </div>
+      <div class="col-card">
+        <h3>Décodage</h3>
+        <div class="col-items">
+          <div class="col-item"><strong>local_decoder.xml</strong></div>
+          <div class="col-item">Extrait email, ip</div>
+          <div class="col-item">7 types d'events</div>
+          <div class="col-item">Regex sur JSON</div>
+        </div>
+      </div>
+      <div class="col-card">
+        <h3>Alertes</h3>
+        <div class="col-items">
+          <div class="col-item"><strong>local_rules.xml</strong></div>
+          <div class="col-item">Règle 100010</div>
+          <div class="col-item"><strong>5 échecs / 2 min</strong></div>
+          <div class="col-item" style="color:var(--accent);">→ Brute Force niv.10</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 08 — BONNES PRATIQUES ===== -->
+<section class="slide" id="slide-8">
+  <div class="slide-content">
+    <p class="slide-label reveal">08 — Hardening</p>
+    <h2 class="reveal">BONNES PRATIQUES OWASP</h2>
+    <span class="accent-line reveal"></span>
+    <div class="card-grid reveal" style="margin-top:var(--content-gap);">
+      <div class="card">
+        <p style="font-family:var(--font-mono);font-size:var(--small-size);color:var(--accent);margin-bottom:5px;">HELMET.JS</p>
+        <p style="font-size:var(--body-size);color:var(--text-muted);">En-têtes HTTP sécurisés : CSP, X-Frame-Options, HSTS…</p>
+      </div>
+      <div class="card">
+        <p style="font-family:var(--font-mono);font-size:var(--small-size);color:var(--accent);margin-bottom:5px;">RATE LIMITING</p>
+        <p style="font-size:var(--body-size);color:var(--text-muted);">100 req / 15 min par IP sur les routes d'auth</p>
+      </div>
+      <div class="card">
+        <p style="font-family:var(--font-mono);font-size:var(--small-size);color:var(--accent);margin-bottom:5px;">SESSIONS</p>
+        <p style="font-size:var(--body-size);color:var(--text-muted);">Cookie HTTP-only + SameSite: lax + secret long aléatoire</p>
+      </div>
+      <div class="card">
+        <p style="font-family:var(--font-mono);font-size:var(--small-size);color:var(--accent);margin-bottom:5px;">OAUTH GITHUB</p>
+        <p style="font-size:var(--body-size);color:var(--text-muted);">Délégation d'auth — aucun mot de passe GitHub stocké</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLIDE 09 — CONCLUSION ===== -->
+<section class="slide" id="slide-9">
+  <div class="slide-content">
+    <p class="slide-label reveal">09 — Synthèse</p>
+    <h2 class="reveal">STACK COMPLET</h2>
+    <span class="accent-line reveal"></span>
+    <div class="conclusion-grid reveal" style="margin-top:var(--content-gap);">
+      <div class="conclusion-box">
+        <h3>Authentification 3FA</h3>
+        <ul>
+          <li>bcrypt cost 12 + lockout 3 tentatives</li>
+          <li>TOTP obligatoire à l'inscription</li>
+          <li>WebAuthn FIDO2 biométrique</li>
+          <li>OAuth GitHub (délégation)</li>
+        </ul>
+      </div>
+      <div class="conclusion-box">
+        <h3>Supervision SIEM</h3>
+        <ul>
+          <li>Logs JSON structurés (Winston)</li>
+          <li>Agent Wazuh sur le serveur</li>
+          <li>Détection brute force automatique</li>
+          <li>FIM sur fichiers sensibles</li>
+        </ul>
+      </div>
+    </div>
+    <div class="stack-row reveal">
+      <span class="stack-tag">Node.js</span>
+      <span class="stack-tag">Express</span>
+      <span class="stack-tag">SQLite</span>
+      <span class="stack-tag">bcrypt</span>
+      <span class="stack-tag">speakeasy</span>
+      <span class="stack-tag">@simplewebauthn</span>
+      <span class="stack-tag">Passport</span>
+      <span class="stack-tag">Winston</span>
+      <span class="stack-tag">Wazuh</span>
+    </div>
+  </div>
+</section>
+
+<script>
+/* ============================================================
+   SLIDE PRESENTATION CONTROLLER
+   Navigation : touches, souris, touch, molette
+   ============================================================ */
+class SlidePresentation {
+  constructor() {
+    this.slides = document.querySelectorAll('.slide');
+    this.currentIndex = 0;
+    this.progressBar = document.getElementById('progressBar');
+    this.setupObserver();
+    this.setupKeyboard();
+    this.setupTouch();
+    this.setupWheel();
+    this.setupNavDots();
+  }
+
+  setupObserver() {
+    const obs = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          e.target.classList.add('visible');
+          this.currentIndex = [...this.slides].indexOf(e.target);
+          this.updateUI();
+        }
+      });
+    }, { threshold: 0.55 });
+    this.slides.forEach(s => obs.observe(s));
+  }
+
+  goTo(i) {
+    if (i >= 0 && i < this.slides.length)
+      this.slides[i].scrollIntoView({ behavior: 'smooth' });
+  }
+
+  setupKeyboard() {
+    document.addEventListener('keydown', e => {
+      if (e.target.getAttribute('contenteditable')) return;
+      if (['ArrowDown','ArrowRight',' ','PageDown'].includes(e.key)) { e.preventDefault(); this.goTo(this.currentIndex + 1); }
+      else if (['ArrowUp','ArrowLeft','PageUp'].includes(e.key))     { e.preventDefault(); this.goTo(this.currentIndex - 1); }
+    });
+  }
+
+  setupTouch() {
+    let y0 = 0;
+    document.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
+    document.addEventListener('touchend', e => {
+      const dy = y0 - e.changedTouches[0].clientY;
+      if (Math.abs(dy) > 50) this.goTo(this.currentIndex + (dy > 0 ? 1 : -1));
+    }, { passive: true });
+  }
+
+  setupWheel() {
+    let last = 0;
+    document.addEventListener('wheel', e => {
+      const now = Date.now();
+      if (now - last < 700) return;
+      last = now;
+      this.goTo(this.currentIndex + (e.deltaY > 0 ? 1 : -1));
+    }, { passive: true });
+  }
+
+  setupNavDots() {
+    const nav = document.getElementById('navDots');
+    if (!nav) return;
+    this.slides.forEach((_, i) => {
+      const b = document.createElement('button');
+      b.className = 'nav-dot' + (i === 0 ? ' active' : '');
+      b.setAttribute('aria-label', 'Slide ' + (i + 1));
+      b.addEventListener('click', () => this.goTo(i));
+      nav.appendChild(b);
+    });
+    this.dots = nav.querySelectorAll('.nav-dot');
+  }
+
+  updateUI() {
+    if (this.progressBar)
+      this.progressBar.style.width = ((this.currentIndex + 1) / this.slides.length * 100) + '%';
+    if (this.dots)
+      this.dots.forEach((d, i) => d.classList.toggle('active', i === this.currentIndex));
+  }
+}
+
+/* ============================================================
+   ÉDITEUR INLINE
+   E ou clic coin haut-gauche → mode édition, Ctrl+S → sauvegarde
+   ============================================================ */
+class InlineEditor {
+  constructor() {
+    this.isActive = false;
+    this.KEY = 'cyber-pres-v3';
+    this.loadSaved();
+    this.setupHotzone();
+    this.setupKeys();
+  }
+
+  setupHotzone() {
+    const hz  = document.getElementById('editHotzone');
+    const btn = document.getElementById('editToggle');
+    let t = null;
+    hz.addEventListener('mouseenter',  () => { clearTimeout(t); btn.classList.add('show'); });
+    hz.addEventListener('mouseleave',  () => { t = setTimeout(() => { if (!this.isActive) btn.classList.remove('show'); }, 400); });
+    btn.addEventListener('mouseenter', () => clearTimeout(t));
+    btn.addEventListener('mouseleave', () => { t = setTimeout(() => { if (!this.isActive) btn.classList.remove('show'); }, 400); });
+    hz.addEventListener('click',  () => this.toggle());
+    btn.addEventListener('click', () => this.toggle());
+  }
+
+  setupKeys() {
+    document.addEventListener('keydown', e => {
+      if ((e.key === 'e' || e.key === 'E') && !e.target.getAttribute('contenteditable')) this.toggle();
+      if (e.ctrlKey && e.key === 's') { e.preventDefault(); if (this.isActive) this.save(); }
+    });
+  }
+
+  toggle() {
+    this.isActive = !this.isActive;
+    const btn = document.getElementById('editToggle');
+    if (this.isActive) {
+      document.body.classList.add('edit-active');
+      document.querySelectorAll('h1,h2,h3,p,.step-text,.badge-text,.flow-title,.flow-sub,.col-item').forEach(el => {
+        el.setAttribute('contenteditable', 'true');
+      });
+      btn.textContent = '💾 SAUVEGARDER';
+      btn.classList.add('active');
+      this.toast('Mode édition — cliquez sur du texte pour modifier · Ctrl+S pour sauvegarder');
+    } else {
+      document.body.classList.remove('edit-active');
+      document.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+      btn.textContent = '✏ ÉDITER';
+      btn.classList.remove('active');
+      this.save();
+    }
+  }
+
+  save() {
+    const d = {};
+    document.querySelectorAll('.slide').forEach((s, i) => { d[i] = s.innerHTML; });
+    localStorage.setItem(this.KEY, JSON.stringify(d));
+    this.toast('Sauvegardé ✓');
+  }
+
+  loadSaved() {
+    const raw = localStorage.getItem(this.KEY);
+    if (!raw) return;
+    try {
+      const d = JSON.parse(raw);
+      document.querySelectorAll('.slide').forEach((s, i) => { if (d[i]) s.innerHTML = d[i]; });
+    } catch (e) {}
+  }
+
+  toast(msg) {
+    const t = document.getElementById('editToast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+}
+
+new SlidePresentation();
+new InlineEditor();
+</script>
+</body>
+</html>

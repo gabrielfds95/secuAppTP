@@ -1,0 +1,86 @@
+<!--
+  Décodeurs Wazuh — Portfolio Auth
+  Fichier : /var/ossec/etc/decoders/local_decoder.xml
+
+  Note Wazuh 4.x : pas de balise <decoder_list> wrapper.
+  Les <decoder> sont des éléments de premier niveau directs.
+
+  Nos logs JSON plat ont ce format (normalisé) :
+  {"timestamp":"...","level":"info","service":"portfolio-auth",
+   "event":"LOGIN_SUCCESS","email":"x@y.com","ip":"127.0.0.1",
+   "method":"password","userId":1}
+
+  La prematch opère sur la ligne JSON brute (correspondance substring).
+  Le regex extrait les champs dans l'ordre où ils apparaissent dans le JSON.
+-->
+
+<!-- Décodeur parent : identifie tous les logs de notre service -->
+<decoder name="portfolio-auth">
+  <prematch>"service":"portfolio-auth"</prematch>
+</decoder>
+
+<!-- Connexion réussie
+     JSON : ...event":"LOGIN_SUCCESS"..."email":"..."..."ip":"..."..."method":"..."..."userId":N
+-->
+<decoder name="portfolio-auth-login-success">
+  <parent>portfolio-auth</parent>
+  <prematch>"event":"LOGIN_SUCCESS"</prematch>
+  <regex>"email":"([^"]+)".*"ip":"([\d.:a-f]+)".*"method":"([^"]+)"</regex>
+  <order>srcuser, srcip, authMethod</order>
+</decoder>
+
+<!-- Échec de connexion
+     JSON : ..."event":"LOGIN_FAILURE"..."email":"..."..."ip":"..."..."attempts":N
+-->
+<decoder name="portfolio-auth-login-failure">
+  <parent>portfolio-auth</parent>
+  <prematch>"event":"LOGIN_FAILURE"</prematch>
+  <regex>"email":"([^"]+)".*"ip":"([\d.:a-f]+)".*"attempts":(\d+)</regex>
+  <order>srcuser, srcip, extra_data</order>
+</decoder>
+
+<!-- Compte bloqué
+     JSON : ..."event":"ACCOUNT_LOCKED"..."email":"..."..."ip":"..."..."attempts":N
+-->
+<decoder name="portfolio-auth-account-locked">
+  <parent>portfolio-auth</parent>
+  <prematch>"event":"ACCOUNT_LOCKED"</prematch>
+  <regex>"email":"([^"]+)".*"ip":"([\d.:a-f]+)"</regex>
+  <order>srcuser, srcip</order>
+</decoder>
+
+<!-- Inscription utilisateur
+     JSON : ..."event":"REGISTER"..."email":"..."..."ip":"..."..."userId":N
+-->
+<decoder name="portfolio-auth-register">
+  <parent>portfolio-auth</parent>
+  <prematch>"event":"REGISTER"</prematch>
+  <regex>"email":"([^"]+)".*"ip":"([\d.:a-f]+)"</regex>
+  <order>srcuser, srcip</order>
+</decoder>
+
+<!-- Échec TOTP
+     JSON : ..."event":"MFA_FAILED"..."userId":N..."ip":"..."
+-->
+<decoder name="portfolio-auth-mfa-failed">
+  <parent>portfolio-auth</parent>
+  <prematch>"event":"MFA_FAILED"</prematch>
+  <regex>"userId":(\d+).*"ip":"([\d.:a-f]+)"</regex>
+  <order>extra_data, srcip</order>
+</decoder>
+
+<!-- Échec WebAuthn
+     JSON : ..."event":"WEBAUTHN_FAILED"..."userId":N..."ip":"..."
+-->
+<decoder name="portfolio-auth-webauthn-failed">
+  <parent>portfolio-auth</parent>
+  <prematch>"event":"WEBAUTHN_FAILED"</prematch>
+  <regex>"userId":(\d+).*"ip":"([\d.:a-f]+)"</regex>
+  <order>extra_data, srcip</order>
+</decoder>
+
+<!-- Événements serveur (démarrage / arrêt) -->
+<decoder name="portfolio-auth-server">
+  <parent>portfolio-auth</parent>
+  <prematch>"event":"SERVER_</prematch>
+</decoder>

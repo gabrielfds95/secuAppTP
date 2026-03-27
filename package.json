@@ -1,0 +1,39 @@
+{
+  "name": "secuAPP",
+  "version": "1.0.0",
+  "description": "PortFolio Gabriel Fernandes",
+  "main": "server.js",
+  "directories": {
+    "lib": "lib"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gabrielfds95/secuAPP.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/gabrielfds95/secuAPP/issues"
+  },
+  "homepage": "https://github.com/gabrielfds95/secuAPP#readme",
+  "dependencies": {
+    "@simplewebauthn/server": "^13.3.0",
+    "bcrypt": "^6.0.0",
+    "connect-sqlite3": "^0.9.16",
+    "dotenv": "^17.3.1",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.3.1",
+    "express-session": "^1.19.0",
+    "helmet": "^8.1.0",
+    "passport": "^0.7.0",
+    "passport-github2": "^0.1.12",
+    "speakeasy": "^2.0.0",
+    "sqlite3": "^6.0.1",
+    "winston": "^3.19.0"
+  }
+}

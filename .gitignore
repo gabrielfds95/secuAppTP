@@ -1,0 +1,15 @@
+.DS_Store
+node_modules/
+.env
+auth.db
+auth.db-shm
+auth.db-wal
+sessions.db
+sessions.db-shm
+sessions.db-wal
+logs/
+coverage/
+*.test.db
+*.test.db-shm
+*.test.db-wal
+.~lock.*

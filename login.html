@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Connexion | Portfolio Gabriel Fernandes</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.4.1/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.10.0/css/all.min.css" rel="stylesheet">
+  <!-- SimpleWebAuthn Browser : gere le flux WebAuthn (empreinte) cote navigateur -->
+  <script src="https://unpkg.com/@simplewebauthn/browser/dist/bundle/index.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background: #1a1a2e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 1rem;
+    }
+    .login-card {
+      background: #fff;
+      border-radius: 14px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+      padding: 2.5rem 2rem;
+      max-width: 420px;
+      width: 100%;
+    }
+    .login-logo {
+      text-align: center;
+      margin-bottom: 1.8rem;
+    }
+    .login-logo img {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      margin-bottom: 0.75rem;
+    }
+    .login-logo h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin: 0 0 0.25rem;
+      color: #1a1a2e;
+    }
+    .login-logo p {
+      font-size: 0.85rem;
+      color: #888;
+      margin: 0;
+    }
+    .tab-btns {
+      display: flex;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #dee2e6;
+      margin-bottom: 1.5rem;
+    }
+    .tab-btns button {
+      flex: 1;
+      border: none;
+      padding: 0.55rem 1rem;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+      background: #fff;
+      color: #555;
+    }
+    .tab-btns button.active {
+      background: #1a1a2e;
+      color: #fff;
+    }
+    .form-group label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #444;
+      margin-bottom: 0.3rem;
+    }
+    .form-control {
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    .form-control:focus {
+      border-color: #1a1a2e;
+      box-shadow: 0 0 0 0.2rem rgba(26,26,46,0.15);
+    }
+    .btn-main {
+      background: #1a1a2e;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 600;
+      font-size: 0.9rem;
+      width: 100%;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-main:hover { background: #2d2d4e; color: #fff; }
+    .btn-github {
+      background: #24292e;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 600;
+      font-size: 0.9rem;
+      width: 100%;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-top: 0.75rem;
+    }
+    .btn-github:hover { background: #1a1f24; color: #fff; }
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 1rem 0;
+      color: #bbb;
+      font-size: 0.8rem;
+    }
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      border-top: 1px solid #e0e0e0;
+    }
+    #alert-msg { display: none; font-size: 0.875rem; }
+    .token-input {
+      font-size: 1.5rem !important;
+      letter-spacing: 0.4rem;
+      text-align: center;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <div class="login-logo">
+      <img src="img/GF.png" alt="Logo Gabriel Fernandes">
+      <h2>Portfolio Cyber Auth</h2>
+      <p>Connecte-toi pour acceder au portfolio</p>
+    </div>
+
+    <div id="alert-msg" class="alert" role="alert"></div>
+
+    <!-- Tabs connexion / inscription -->
+    <div class="tab-btns" id="main-tabs">
+      <button class="active" id="tab-login-btn" onclick="showTab('login')">Connexion</button>
+      <button id="tab-register-btn" onclick="showTab('register')">Inscription</button>
+    </div>
+
+    <!-- Formulaire connexion -->
+    <div id="tab-login">
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email</label>
+          <input id="login-email" name="email" type="email" class="form-control" required autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="login-password">Mot de passe</label>
+          <input id="login-password" name="password" type="password" class="form-control" required autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn-main">Se connecter</button>
+      </form>
+      <div class="divider">ou</div>
+      <button id="github-btn" class="btn-github" type="button">
+        <i class="fab fa-github"></i>&ensp;Se connecter avec GitHub
+      </button>
+    </div>
+
+    <!-- Formulaire inscription -->
+    <div id="tab-register" style="display:none">
+      <form id="register-form">
+        <div class="form-group">
+          <label for="register-email">Email</label>
+          <input id="register-email" name="email" type="email" class="form-control" required autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="register-password">Mot de passe <span class="text-muted" style="font-weight:400">(10 caracteres min)</span></label>
+          <input id="register-password" name="password" type="password" class="form-control" minlength="10" required autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn-main">Creer un compte</button>
+      </form>
+    </div>
+
+    <!-- ETAPE SETUP 1 : Configuration TOTP obligatoire a l'inscription -->
+    <div id="tab-setup-totp" style="display:none">
+      <p class="text-center" style="font-size:1.5rem; margin-bottom:0.25rem">&#x1F512; Etape 1/2 — 2FA</p>
+      <p class="text-muted text-center" style="font-size:0.85rem; margin-bottom:1rem">
+        Scanne ce QR code avec <strong>Google Authenticator</strong> puis entre le code pour confirmer.
+      </p>
+      <div class="text-center mb-2">
+        <img id="setup-qr" alt="QR code TOTP" style="display:none; max-width:160px; border-radius:8px;">
+        <p id="setup-secret" style="font-size:0.75rem; color:#888; margin-top:0.5rem; word-break:break-all;"></p>
+      </div>
+      <form id="setup-totp-form">
+        <div class="form-group">
+          <label for="setup-totp-token">Code TOTP (6 chiffres)</label>
+          <input id="setup-totp-token" name="token" type="text" inputmode="numeric"
+                 class="form-control token-input" maxlength="6" required placeholder="000000">
+        </div>
+        <button type="submit" class="btn-main">Confirmer la 2FA</button>
+      </form>
+    </div>
+
+    <!-- ETAPE SETUP 2 : Enregistrement de l'empreinte obligatoire -->
+    <div id="tab-setup-webauthn" style="display:none">
+      <p class="text-center" style="font-size:1.5rem; margin-bottom:0.25rem">&#x1F91A; Etape 2/2 — Empreinte</p>
+      <p class="text-muted text-center" style="font-size:0.85rem; margin-bottom:1.25rem">
+        2FA activee. Enregistre maintenant ton empreinte digitale (Touch ID / capteur biometrique).
+      </p>
+      <button id="setup-fingerprint-btn" class="btn-main" type="button">
+        <i class="fas fa-fingerprint"></i>&ensp;Enregistrer mon empreinte
+      </button>
+    </div>
+
+    <!-- ETAPE SETUP TERMINEE -->
+    <div id="tab-setup-done" style="display:none">
+      <p class="text-center" style="font-size:2rem; margin-bottom:0.5rem">&#x2705;</p>
+      <p class="text-center" style="font-weight:700; font-size:1rem; margin-bottom:0.5rem">Configuration terminee !</p>
+      <p class="text-muted text-center" style="font-size:0.85rem; margin-bottom:1.5rem">
+        Tes 3 facteurs sont configures. Tu peux maintenant te connecter.
+      </p>
+      <button class="btn-main" onclick="showTab('login')">Se connecter</button>
+    </div>
+
+    <!-- Verification empreinte digitale (3FA — affiche apres le code TOTP) -->
+    <div id="tab-3fa" style="display:none">
+      <p class="text-center" style="font-size:2rem; margin-bottom:0.5rem">&#x1F91A;</p>
+      <p class="text-center text-muted" style="font-size:0.9rem; margin-bottom:1.25rem">
+        Code TOTP valide.<br>Confirme ton identite avec ton empreinte digitale.
+      </p>
+      <button id="fingerprint-btn" class="btn-main" type="button">
+        <i class="fas fa-fingerprint"></i>&ensp;Verifier l'empreinte
+      </button>
+      <div class="divider"></div>
+      <button class="btn-github" type="button" onclick="showTab('login')" style="background:#888">
+        &larr; Retour a la connexion
+      </button>
+    </div>
+
+    <!-- Verification 2FA (affiche apres login si MFA active) -->
+    <div id="tab-2fa" style="display:none">
+      <p class="text-center text-muted" style="font-size:0.9rem; margin-bottom:1rem">
+        Mot de passe valide.<br>Entre le code a 6 chiffres de ton application TOTP.
+      </p>
+      <form id="verify-2fa-form">
+        <div class="form-group">
+          <label for="totp-token">Code TOTP</label>
+          <input id="totp-token" name="token" type="text" inputmode="numeric" class="form-control token-input"
+                 maxlength="6" required autocomplete="one-time-code" placeholder="000000">
+        </div>
+        <button type="submit" class="btn-main">Valider</button>
+      </form>
+      <div class="divider"></div>
+      <button class="btn-github" type="button" onclick="showTab('login')" style="background:#888">
+        &larr; Retour a la connexion
+      </button>
+    </div>
+  </div>
+
+  <script>
+    function showAlert(msg, isError) {
+      const el = document.getElementById('alert-msg');
+      el.textContent = msg;
+      el.className = 'alert ' + (isError ? 'alert-danger' : 'alert-success');
+      el.style.display = 'block';
+    }
+
+    function hideAlert() {
+      document.getElementById('alert-msg').style.display = 'none';
+    }
+
+    const SETUP_TABS = ['setup-totp', 'setup-webauthn', 'setup-done', '2fa', '3fa'];
+
+    function showTab(tab) {
+      document.getElementById('tab-login').style.display         = tab === 'login'         ? '' : 'none';
+      document.getElementById('tab-register').style.display      = tab === 'register'      ? '' : 'none';
+      document.getElementById('tab-2fa').style.display           = tab === '2fa'           ? '' : 'none';
+      document.getElementById('tab-3fa').style.display           = tab === '3fa'           ? '' : 'none';
+      document.getElementById('tab-setup-totp').style.display    = tab === 'setup-totp'    ? '' : 'none';
+      document.getElementById('tab-setup-webauthn').style.display= tab === 'setup-webauthn'? '' : 'none';
+      document.getElementById('tab-setup-done').style.display    = tab === 'setup-done'    ? '' : 'none';
+      // Masquer les onglets Connexion/Inscription pendant toutes les etapes guidees
+      document.getElementById('main-tabs').style.display = SETUP_TABS.includes(tab) ? 'none' : '';
+
+      const loginBtn = document.getElementById('tab-login-btn');
+      const registerBtn = document.getElementById('tab-register-btn');
+      if (loginBtn) loginBtn.className = tab === 'login' ? 'active' : '';
+      if (registerBtn) registerBtn.className = tab === 'register' ? 'active' : '';
+
+      hideAlert();
+    }
+
+    async function api(url, options) {
+      const res = await fetch(url, {
+        method: (options && options.method) || 'GET',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: (options && options.body) ? JSON.stringify(options.body) : undefined
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Erreur inattendue');
+      return data;
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const email = e.target.querySelector('[name=email]').value;
+      const password = e.target.querySelector('[name=password]').value;
+      try {
+        const data = await api('/api/auth/login', { method: 'POST', body: { email, password } });
+        if (data.requires2fa) {
+          showTab('2fa');
+          showAlert('Mot de passe OK. Entre ton code TOTP.', false);
+          document.getElementById('totp-token').focus();
+          return;
+        }
+        window.location.href = '/';
+      } catch (err) {
+        showAlert(err.message, true);
+      }
+    });
+
+    document.getElementById('register-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const email = e.target.querySelector('[name=email]').value;
+      const password = e.target.querySelector('[name=password]').value;
+      try {
+        const data = await api('/api/auth/register', { method: 'POST', body: { email, password } });
+        if (data.setupRequired) {
+          // Compte cree — lancer le setup TOTP obligatoire
+          e.target.reset();
+          showTab('setup-totp');
+          await startSetupTotp();
+          return;
+        }
+        showAlert(data.message, false);
+      } catch (err) {
+        showAlert(err.message, true);
+      }
+    });
+
+    // Setup TOTP (etape 1) : recupere le QR code et l'affiche
+    async function startSetupTotp() {
+      try {
+        const result = await api('/api/auth/setup/mfa/start', { method: 'POST' });
+        const qrData = encodeURIComponent(result.otpauth_url);
+        const qrImg = document.getElementById('setup-qr');
+        qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=' + qrData;
+        qrImg.style.display = 'block';
+        document.getElementById('setup-secret').textContent = 'Secret : ' + result.secret;
+        showAlert(result.message, false);
+      } catch (err) {
+        showAlert(err.message, true);
+      }
+    }
+
+    // Confirmation TOTP → passage a l'etape 2 (empreinte)
+    document.getElementById('setup-totp-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const token = e.target.querySelector('[name=token]').value;
+      try {
+        const data = await api('/api/auth/setup/mfa/confirm', { method: 'POST', body: { token } });
+        showAlert(data.message, false);
+        e.target.reset();
+        showTab('setup-webauthn');
+      } catch (err) {
+        showAlert(err.message, true);
+        e.target.reset();
+      }
+    });
+
+    // Setup empreinte (etape 2) : WebAuthn obligatoire
+    document.getElementById('setup-fingerprint-btn').addEventListener('click', async function() {
+      try {
+        showAlert('En attente de ton empreinte...', false);
+        const options = await api('/api/auth/setup/webauthn/options', { method: 'POST', body: {} });
+        const attResp = await SimpleWebAuthnBrowser.startRegistration({ optionsJSON: options });
+        const result = await api('/api/auth/setup/webauthn/verify', { method: 'POST', body: attResp });
+        showAlert(result.message, false);
+        showTab('setup-done');
+      } catch (err) {
+        showAlert(err.message || 'Enregistrement echoue.', true);
+      }
+    });
+
+    document.getElementById('verify-2fa-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const token = e.target.querySelector('[name=token]').value;
+      try {
+        const data = await api('/api/auth/mfa/verify', { method: 'POST', body: { token } });
+        if (data.requires3fa) {
+          // L'utilisateur a une empreinte enregistree : passage au 3e facteur
+          showTab('3fa');
+          showAlert('Code TOTP OK. Verifie ton empreinte digitale.', false);
+          return;
+        }
+        window.location.href = '/';
+      } catch (err) {
+        showAlert(err.message, true);
+        e.target.reset();
+      }
+    });
+
+    // Verification biometrique (3e facteur)
+    document.getElementById('fingerprint-btn').addEventListener('click', async function() {
+      try {
+        showAlert('En attente de ton empreinte...', false);
+        // Etape 1 : recuperer le challenge depuis le serveur
+        const options = await api('/api/auth/webauthn/authenticate/options', { method: 'POST', body: {} });
+        // Etape 2 : le navigateur declenche le capteur biometrique et signe le challenge
+        const assertion = await SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: options });
+        // Etape 3 : envoyer la signature au serveur pour verification
+        const result = await api('/api/auth/webauthn/authenticate/verify', { method: 'POST', body: assertion });
+        if (result.authenticated) {
+          window.location.href = '/';
+        }
+      } catch (err) {
+        showAlert(err.message || 'Empreinte non reconnue.', true);
+      }
+    });
+
+    document.getElementById('github-btn').addEventListener('click', function() {
+      window.location.href = '/auth/github';
+    });
+  </script>
+</body>
+</html>
